@@ -867,6 +867,25 @@ private fun HeroSpotlightBanner(
                                     color = targetAccent,
                                 )
                             }
+                            if (!target.countryFlag.isNullOrBlank() && !target.countryNameAr.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(ElevatedCardSurface.copy(alpha = 0.9f))
+                                        .border(
+                                            1.dp,
+                                            Color.White.copy(alpha = 0.12f),
+                                            RoundedCornerShape(8.dp),
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        text = "${target.countryFlag} ${target.countryNameAr}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = TextPrimary,
+                                    )
+                                }
+                            }
                             if (!isCompactWidth) {
                                 Text(
                                     text = stringResource(R.string.press_ok_to_watch),
@@ -1371,6 +1390,21 @@ fun TvChannelCard(
                     accentColor = accentColor,
                     iconSize = 28.dp,
                 )
+
+                if (!channel.countryFlag.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xAA0B1221))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = channel.countryFlag,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
 
                 if (isFocused) {
                     Row(

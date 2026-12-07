@@ -25,11 +25,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -205,7 +205,7 @@ fun TvSettingsScreen(
                 // 2. Channel List Sort Order Section
                 item(key = "section_sort") {
                     SettingsSectionHeader(
-                        icon = Icons.Filled.Sort,
+                        icon = Icons.AutoMirrored.Filled.Sort,
                         title = stringResource(R.string.settings_sort_title),
                         accent = GoldAccent,
                     )

@@ -9,6 +9,9 @@ data class TvChannel(
     val tvgId: String? = null,
     val userAgent: String? = null,
     val referrer: String? = null,
+    val countryCode: String? = null,
+    val countryNameAr: String? = null,
+    val countryFlag: String? = null,
 )
 
 data class ChannelCategory(
