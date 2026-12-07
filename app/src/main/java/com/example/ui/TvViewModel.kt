@@ -18,6 +18,7 @@ import com.example.data.repository.FootballRepository
 import com.example.data.repository.MissingApiSportKeyException
 import com.example.data.settings.AppSettings
 import com.example.data.settings.ChannelSortOrder
+import com.example.data.settings.ChannelSource
 import com.example.data.settings.OverlayDuration
 import com.example.data.settings.SettingsRepository
 import com.example.data.settings.StreamQuality
@@ -116,20 +117,19 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             val initialSettings = settingsRepository.settingsFlow.first()
-            loadChannels(includeMenaExtra = initialSettings.includeMenaExtra, sortOrder = initialSettings.sortOrder)
+            loadChannels(appSettings = initialSettings)
         }
     }
 
     fun loadChannels(
-        includeMenaExtra: Boolean = settings.value.includeMenaExtra,
-        sortOrder: ChannelSortOrder = settings.value.sortOrder,
+        appSettings: AppSettings = settings.value,
     ) {
         viewModelScope.launch {
             _uiState.value = TvUiState.Loading
-            repository.fetchArabicChannels(includeMenaExtra = includeMenaExtra)
+            repository.fetchArabicChannels(settings = appSettings)
                 .onSuccess { channels ->
                     rawHomeChannels = channels
-                    cachedHomeCategories = M3uParser.groupByCategory(channels, sortOrder = sortOrder)
+                    cachedHomeCategories = M3uParser.groupByCategory(channels, sortOrder = appSettings.sortOrder)
                     selectedCategory = null
                     searchQuery = ""
                     publishHomeState()
@@ -159,16 +159,19 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
         loadCountryChannels(country)
     }
 
-    fun loadCountryChannels(country: ArabCountry? = activeCountry) {
+    fun loadCountryChannels(
+        country: ArabCountry? = activeCountry,
+        appSettings: AppSettings = settings.value,
+    ) {
         val targetCountry = country ?: return
         viewModelScope.launch {
             _countryState.value = CountryUiState.Loading(targetCountry)
-            repository.fetchCountryChannels(targetCountry)
+            repository.fetchCountryChannels(targetCountry, settings = appSettings)
                 .onSuccess { channels ->
                     rawCountryChannels = channels
                     cachedCountryCategories = M3uParser.groupByCategory(
                         channels = channels,
-                        sortOrder = settings.value.sortOrder,
+                        sortOrder = appSettings.sortOrder,
                     )
                     publishCountryState(targetCountry)
                 }
@@ -256,6 +259,31 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun setChannelSource(source: ChannelSource) {
+        viewModelScope.launch {
+            settingsRepository.setChannelSource(source)
+            val updated = settings.value.copy(channelSource = source)
+            loadChannels(appSettings = updated)
+            activeCountry?.let { loadCountryChannels(country = it, appSettings = updated) }
+        }
+    }
+
+    fun setXtreamConfig(serverUrl: String, username: String, password: String) {
+        viewModelScope.launch {
+            settingsRepository.setXtreamConfig(serverUrl, username, password)
+            settingsRepository.setChannelSource(ChannelSource.XTREAM)
+            repository.invalidateXtreamCache()
+            val updated = settings.value.copy(
+                channelSource = ChannelSource.XTREAM,
+                xtreamServerUrl = serverUrl.trim().trimEnd('/'),
+                xtreamUsername = username.trim(),
+                xtreamPassword = password.trim(),
+            )
+            loadChannels(appSettings = updated)
+            activeCountry?.let { loadCountryChannels(country = it, appSettings = updated) }
+        }
+    }
+
     fun setStreamQuality(quality: StreamQuality) {
         viewModelScope.launch {
             settingsRepository.setStreamQuality(quality)
@@ -290,7 +318,10 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     fun setIncludeMenaExtra(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setIncludeMenaExtra(enabled)
-            loadChannels(includeMenaExtra = enabled, sortOrder = settings.value.sortOrder)
+            val updated = settings.value.copy(includeMenaExtra = enabled)
+            if (updated.channelSource == ChannelSource.IPTV_ORG) {
+                loadChannels(appSettings = updated)
+            }
         }
     }
 

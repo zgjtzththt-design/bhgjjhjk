@@ -152,4 +152,25 @@ class M3uParserTest {
         assertEquals("ma", ch.countryCode)
         assertEquals("المغرب", ch.countryNameAr)
     }
+
+    @Test
+    fun `filters arabic channels from xtream m3u using country group names and arabic keywords`() {
+        val sampleXtream = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="" tvg-name="Al Hadath" group-title="United Arab Emirates",Al Hadath
+            https://nexonic-iptv.shahrukhalid.workers.dev/live/nexonic/free/1113741681.m3u8
+            #EXTINF:-1 tvg-id="" tvg-name="BBC One" group-title="United Kingdom",BBC One
+            https://nexonic-iptv.shahrukhalid.workers.dev/live/nexonic/free/999.m3u8
+            #EXTINF:-1 tvg-id="" tvg-name="Elyssa TV" group-title="Tunisia",Elyssa TV
+            https://nexonic-iptv.shahrukhalid.workers.dev/live/nexonic/free/1625216738.m3u8
+        """.trimIndent()
+
+        val parsed = M3uParser.parse(sampleXtream)
+        val arabic = parsed.filter { M3uParser.isArabicChannel(it) }
+
+        assertEquals(2, arabic.size)
+        assertEquals("ae", arabic[0].countryCode)
+        assertEquals("News", arabic[0].groupTitle)
+        assertEquals("tn", arabic[1].countryCode)
+    }
 }

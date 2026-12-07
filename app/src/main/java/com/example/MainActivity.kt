@@ -95,6 +95,8 @@ class MainActivity : ComponentActivity() {
                             ActiveDestination.SETTINGS -> {
                                 TvSettingsScreen(
                                     settings = settings,
+                                    onChannelSourceSelected = tvViewModel::setChannelSource,
+                                    onSaveXtreamConfig = tvViewModel::setXtreamConfig,
                                     onQualitySelected = tvViewModel::setStreamQuality,
                                     onSortOrderSelected = tvViewModel::setSortOrder,
                                     onOverlayDurationSelected = tvViewModel::setOverlayDuration,
@@ -130,6 +132,7 @@ class MainActivity : ComponentActivity() {
                                     uiState = uiState,
                                     arabCountries = tvViewModel.arabCountries,
                                     currentQuality = settings.streamQuality,
+                                    currentSource = settings.channelSource,
                                     onChannelSelected = { channel ->
                                         tvViewModel.playChannel(channel, fromCountry = false)
                                     },

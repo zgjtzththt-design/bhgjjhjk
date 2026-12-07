@@ -12,6 +12,23 @@ import kotlinx.coroutines.flow.map
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "arabic_tv_settings")
 
+enum class ChannelSource(
+    val labelAr: String,
+    val shortLabel: String,
+    val descriptionAr: String,
+) {
+    IPTV_ORG(
+        labelAr = "IPTV-org (المجاني)",
+        shortLabel = "IPTV-org",
+        descriptionAr = "القوائم المجانية المباشرة للقنوات العربية (ara.m3u)",
+    ),
+    XTREAM(
+        labelAr = "xtream",
+        shortLabel = "xtream",
+        descriptionAr = "مشغل Xtream Codes لتشغيل جميع القنوات العربية عبر خادم مخصص",
+    ),
+}
+
 enum class StreamQuality(
     val labelAr: String,
     val shortLabel: String,
@@ -87,15 +104,29 @@ enum class OverlayDuration(
 }
 
 data class AppSettings(
+    val channelSource: ChannelSource = ChannelSource.IPTV_ORG,
+    val xtreamServerUrl: String = DEFAULT_XTREAM_SERVER_URL,
+    val xtreamUsername: String = DEFAULT_XTREAM_USERNAME,
+    val xtreamPassword: String = DEFAULT_XTREAM_PASSWORD,
     val streamQuality: StreamQuality = StreamQuality.AUTO,
     val sortOrder: ChannelSortOrder = ChannelSortOrder.SMART,
     val overlayDuration: OverlayDuration = OverlayDuration.NORMAL,
     val includeMenaExtra: Boolean = false,
-)
+) {
+    companion object {
+        const val DEFAULT_XTREAM_SERVER_URL = "https://nexonic-iptv.shahrukhalid.workers.dev"
+        const val DEFAULT_XTREAM_USERNAME = "nexonic"
+        const val DEFAULT_XTREAM_PASSWORD = "free"
+    }
+}
 
 class SettingsRepository(private val context: Context) {
 
     private object Keys {
+        val CHANNEL_SOURCE = stringPreferencesKey("channel_source")
+        val XTREAM_SERVER_URL = stringPreferencesKey("xtream_server_url")
+        val XTREAM_USERNAME = stringPreferencesKey("xtream_username")
+        val XTREAM_PASSWORD = stringPreferencesKey("xtream_password")
         val STREAM_QUALITY = stringPreferencesKey("stream_quality")
         val SORT_ORDER = stringPreferencesKey("sort_order")
         val OVERLAY_DURATION = stringPreferencesKey("overlay_duration")
@@ -104,6 +135,18 @@ class SettingsRepository(private val context: Context) {
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
         AppSettings(
+            channelSource = prefs[Keys.CHANNEL_SOURCE]
+                ?.let { runCatching { ChannelSource.valueOf(it) }.getOrNull() }
+                ?: ChannelSource.IPTV_ORG,
+            xtreamServerUrl = prefs[Keys.XTREAM_SERVER_URL]
+                ?.takeIf { it.isNotBlank() }
+                ?: AppSettings.DEFAULT_XTREAM_SERVER_URL,
+            xtreamUsername = prefs[Keys.XTREAM_USERNAME]
+                ?.takeIf { it.isNotBlank() }
+                ?: AppSettings.DEFAULT_XTREAM_USERNAME,
+            xtreamPassword = prefs[Keys.XTREAM_PASSWORD]
+                ?.takeIf { it.isNotBlank() }
+                ?: AppSettings.DEFAULT_XTREAM_PASSWORD,
             streamQuality = prefs[Keys.STREAM_QUALITY]
                 ?.let { runCatching { StreamQuality.valueOf(it) }.getOrNull() }
                 ?: StreamQuality.AUTO,
@@ -115,6 +158,18 @@ class SettingsRepository(private val context: Context) {
                 ?: OverlayDuration.NORMAL,
             includeMenaExtra = prefs[Keys.INCLUDE_MENA_EXTRA] ?: false,
         )
+    }
+
+    suspend fun setChannelSource(source: ChannelSource) {
+        context.settingsDataStore.edit { it[Keys.CHANNEL_SOURCE] = source.name }
+    }
+
+    suspend fun setXtreamConfig(serverUrl: String, username: String, password: String) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.XTREAM_SERVER_URL] = serverUrl.trim().trimEnd('/')
+            prefs[Keys.XTREAM_USERNAME] = username.trim()
+            prefs[Keys.XTREAM_PASSWORD] = password.trim()
+        }
     }
 
     suspend fun setStreamQuality(quality: StreamQuality) {

@@ -106,6 +106,7 @@ import com.example.data.model.ArabCountry
 import com.example.data.model.ChannelCategory
 import com.example.data.model.TvChannel
 import com.example.data.parser.M3uParser
+import com.example.data.settings.ChannelSource
 import com.example.data.settings.StreamQuality
 import com.example.ui.TvUiState
 import com.example.ui.theme.CardBorderDefault
@@ -127,6 +128,7 @@ fun TvHomeScreen(
     uiState: TvUiState,
     arabCountries: List<ArabCountry>,
     currentQuality: StreamQuality,
+    currentSource: ChannelSource = ChannelSource.IPTV_ORG,
     onChannelSelected: (TvChannel) -> Unit,
     onCountrySelected: (ArabCountry) -> Unit,
     onCategorySelected: (String?) -> Unit,
@@ -181,6 +183,7 @@ fun TvHomeScreen(
                 state = uiState,
                 arabCountries = arabCountries,
                 currentQuality = currentQuality,
+                currentSource = currentSource,
                 onChannelSelected = onChannelSelected,
                 onCountrySelected = onCountrySelected,
                 onCategorySelected = onCategorySelected,
@@ -399,6 +402,7 @@ private fun CatalogContent(
     state: TvUiState.Success,
     arabCountries: List<ArabCountry>,
     currentQuality: StreamQuality,
+    currentSource: ChannelSource,
     onChannelSelected: (TvChannel) -> Unit,
     onCountrySelected: (ArabCountry) -> Unit,
     onCategorySelected: (String?) -> Unit,
@@ -445,6 +449,7 @@ private fun CatalogContent(
                     horizontalPadding = horizontalPadding,
                     totalChannels = state.flatChannels.size,
                     currentQuality = currentQuality,
+                    currentSource = currentSource,
                     searchQuery = state.searchQuery,
                     onSearchQueryChanged = onSearchQueryChanged,
                     onOpenFootballMatches = onOpenFootballMatches,
@@ -545,6 +550,7 @@ private fun TopNavBar(
     horizontalPadding: Dp,
     totalChannels: Int,
     currentQuality: StreamQuality,
+    currentSource: ChannelSource,
     searchQuery: String,
     onSearchQueryChanged: (String) -> Unit,
     onOpenFootballMatches: () -> Unit,
@@ -563,7 +569,7 @@ private fun TopNavBar(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BrandLogoPill(totalChannels = totalChannels)
+                BrandLogoPill(totalChannels = totalChannels, currentSource = currentSource)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FootballIconButton(onOpenFootballMatches = onOpenFootballMatches)
                     SettingsIconButton(onOpenSettings = onOpenSettings)
@@ -584,7 +590,7 @@ private fun TopNavBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BrandLogoPill(totalChannels = totalChannels)
+            BrandLogoPill(totalChannels = totalChannels, currentSource = currentSource)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -666,7 +672,7 @@ private fun FootballIconButton(onOpenFootballMatches: () -> Unit) {
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun BrandLogoPill(totalChannels: Int) {
+private fun BrandLogoPill(totalChannels: Int, currentSource: ChannelSource) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -714,6 +720,19 @@ private fun BrandLogoPill(totalChannels: Int) {
             text = stringResource(R.string.channels_count, totalChannels),
             style = MaterialTheme.typography.labelLarge,
             color = TextSecondary,
+        )
+
+        Text(
+            text = currentSource.shortLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (currentSource == ChannelSource.XTREAM) EmeraldLive else CyanSoft,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(
+                    if (currentSource == ChannelSource.XTREAM) EmeraldLive.copy(alpha = 0.16f)
+                    else CyanGlow.copy(alpha = 0.14f)
+                )
+                .padding(horizontal = 8.dp, vertical = 3.dp),
         )
     }
 }

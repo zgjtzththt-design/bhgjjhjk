@@ -1,6 +1,7 @@
 package com.example.ui.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -23,29 +24,38 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
+import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -54,14 +64,15 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Switch
-import androidx.tv.material3.SwitchDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
+import androidx.tv.material3.Switch
+import androidx.tv.material3.SwitchDefaults
 import androidx.tv.material3.Text
 import com.example.R
 import com.example.data.settings.AppSettings
 import com.example.data.settings.ChannelSortOrder
+import com.example.data.settings.ChannelSource
 import com.example.data.settings.OverlayDuration
 import com.example.data.settings.StreamQuality
 import com.example.ui.theme.CardBorderDefault
@@ -72,6 +83,7 @@ import com.example.ui.theme.ElevatedCardSurface
 import com.example.ui.theme.EmeraldLive
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.MidnightBg
+import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
@@ -79,6 +91,8 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun TvSettingsScreen(
     settings: AppSettings,
+    onChannelSourceSelected: (ChannelSource) -> Unit,
+    onSaveXtreamConfig: (String, String, String) -> Unit,
     onQualitySelected: (StreamQuality) -> Unit,
     onSortOrderSelected: (ChannelSortOrder) -> Unit,
     onOverlayDurationSelected: (OverlayDuration) -> Unit,
@@ -92,6 +106,11 @@ fun TvSettingsScreen(
     LaunchedEffect(Unit) {
         runCatching { firstOptionFocusRequester.requestFocus() }
     }
+
+    var xtreamUrl by remember(settings.xtreamServerUrl) { mutableStateOf(settings.xtreamServerUrl) }
+    var xtreamUser by remember(settings.xtreamUsername) { mutableStateOf(settings.xtreamUsername) }
+    var xtreamPass by remember(settings.xtreamPassword) { mutableStateOf(settings.xtreamPassword) }
+    var savedBanner by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -169,6 +188,148 @@ fun TvSettingsScreen(
                     }
                 }
 
+                // 0. Player / Channel Source Selection (IPTV-org vs xtream)
+                item(key = "section_player_source") {
+                    SettingsSectionHeader(
+                        icon = Icons.Filled.LiveTv,
+                        title = stringResource(R.string.settings_player_source_title),
+                        accent = EmeraldLive,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(vertical = 6.dp),
+                    ) {
+                        itemsIndexed(ChannelSource.entries) { index, source ->
+                            val isSelected = settings.channelSource == source
+                            val cardMod = if (index == 0) {
+                                Modifier.focusRequester(firstOptionFocusRequester)
+                            } else {
+                                Modifier
+                            }
+                            SettingsOptionCard(
+                                title = source.labelAr,
+                                subtitle = source.descriptionAr,
+                                isSelected = isSelected,
+                                accent = EmeraldLive,
+                                onClick = { onChannelSourceSelected(source) },
+                                modifier = cardMod
+                                    .width(265.dp)
+                                    .testTag("source_option_${source.name}"),
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(visible = settings.channelSource == ChannelSource.XTREAM) {
+                        Surface(
+                            colors = SurfaceDefaults.colors(containerColor = DeepNavySurface.copy(alpha = 0.94f)),
+                            shape = RoundedCornerShape(18.dp),
+                            border = Border(BorderStroke(1.dp, EmeraldLive.copy(alpha = 0.4f))),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 14.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Dns,
+                                        contentDescription = null,
+                                        tint = EmeraldLive,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.xtream_config_title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = TextPrimary,
+                                    )
+                                }
+
+                                XtreamInputField(
+                                    label = stringResource(R.string.xtream_server_label),
+                                    value = xtreamUrl,
+                                    onValueChange = {
+                                        xtreamUrl = it
+                                        savedBanner = false
+                                    },
+                                    testTag = "xtream_server_input",
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    XtreamInputField(
+                                        label = stringResource(R.string.xtream_username_label),
+                                        value = xtreamUser,
+                                        onValueChange = {
+                                            xtreamUser = it
+                                            savedBanner = false
+                                        },
+                                        testTag = "xtream_username_input",
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    XtreamInputField(
+                                        label = stringResource(R.string.xtream_password_label),
+                                        value = xtreamPass,
+                                        onValueChange = {
+                                            xtreamPass = it
+                                            savedBanner = false
+                                        },
+                                        testTag = "xtream_password_input",
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            onSaveXtreamConfig(xtreamUrl, xtreamUser, xtreamPass)
+                                            savedBanner = true
+                                        },
+                                        modifier = Modifier.testTag("xtream_save_button"),
+                                        colors = ButtonDefaults.colors(
+                                            containerColor = EmeraldLive,
+                                            contentColor = MidnightBg,
+                                            focusedContainerColor = CyanSoft,
+                                            focusedContentColor = MidnightBg,
+                                        ),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CheckCircle,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.xtream_save_apply),
+                                            style = MaterialTheme.typography.labelLarge,
+                                        )
+                                    }
+
+                                    if (savedBanner) {
+                                        Text(
+                                            text = "تم الحفظ وجارٍ تحميل القنوات العربية…",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = EmeraldLive,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 1. Stream Quality Section
                 item(key = "section_quality") {
                     SettingsSectionHeader(
@@ -181,20 +342,14 @@ fun TvSettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         contentPadding = PaddingValues(vertical = 6.dp),
                     ) {
-                        itemsIndexed(StreamQuality.entries) { index, quality ->
-                            val isSelected = settings.streamQuality == quality
-                            val cardMod = if (index == 0) {
-                                Modifier.focusRequester(firstOptionFocusRequester)
-                            } else {
-                                Modifier
-                            }
+                        itemsIndexed(StreamQuality.entries) { _, quality ->
                             SettingsOptionCard(
                                 title = quality.labelAr,
                                 subtitle = quality.descriptionAr,
-                                isSelected = isSelected,
+                                isSelected = settings.streamQuality == quality,
                                 accent = CyanGlow,
                                 onClick = { onQualitySelected(quality) },
-                                modifier = cardMod
+                                modifier = Modifier
                                     .width(220.dp)
                                     .testTag("quality_option_${quality.name}"),
                             )
@@ -316,6 +471,66 @@ fun TvSettingsScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun XtreamInputField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    var isFocused by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (isFocused) EmeraldLive else TextSecondary,
+        )
+        Surface(
+            colors = SurfaceDefaults.colors(
+                containerColor = if (isFocused) ElevatedCardSurface else MidnightBg.copy(alpha = 0.85f),
+            ),
+            shape = RoundedCornerShape(12.dp),
+            border = Border(
+                BorderStroke(
+                    width = if (isFocused) 2.dp else 1.dp,
+                    color = if (isFocused) EmeraldLive else CardBorderDefault,
+                )
+            ),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextMuted,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                    cursorBrush = SolidColor(EmeraldLive),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { isFocused = it.isFocused }
+                        .testTag(testTag),
+                )
             }
         }
     }

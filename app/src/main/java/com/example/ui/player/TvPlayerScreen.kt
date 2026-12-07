@@ -100,6 +100,7 @@ import coil.request.ImageRequest
 import com.example.R
 import com.example.data.model.TvChannel
 import com.example.data.parser.M3uParser
+import com.example.data.repository.ChannelRepository
 import com.example.data.settings.StreamQuality
 import com.example.ui.home.LivePulseDot
 import com.example.ui.theme.CardBorderDefault
@@ -195,7 +196,7 @@ fun TvPlayerScreen(
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
-            .setUserAgent(channel.userAgent ?: "ArabicTV-AndroidTV/1.0")
+            .setUserAgent(channel.userAgent ?: ChannelRepository.BROWSER_USER_AGENT)
             .apply {
                 if (headers.isNotEmpty()) {
                     setDefaultRequestProperties(headers)

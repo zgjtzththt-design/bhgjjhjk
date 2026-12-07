@@ -170,12 +170,14 @@ object M3uParser {
                     val name = pendingName
                     if (name != null && seenUrls.add(line)) {
                         val cleanName = cleanChannelName(name)
+                        val groupCountry = ArabCountriesCatalog.findByCountryName(pendingGroup)
+                        val resolvedCountry = country ?: ArabCountriesCatalog.findByTvgId(pendingTvgId) ?: groupCountry
+                        val effectiveRawGroup = if (groupCountry != null) defaultCategory else pendingGroup
                         val resolvedGroup = resolveChannelCategory(
-                            rawCategory = pendingGroup,
+                            rawCategory = effectiveRawGroup,
                             channelName = cleanName,
                             defaultCategory = defaultCategory,
                         )
-                        val resolvedCountry = country ?: ArabCountriesCatalog.findByTvgId(pendingTvgId)
                         val idPrefix = resolvedCountry?.code ?: pendingTvgId ?: cleanName
                         val id = "${idPrefix}_${channels.size}"
                         channels.add(
@@ -286,6 +288,23 @@ object M3uParser {
             normalized == "عام" ||
             normalized == "قنوات عامة"
     }
+
+    fun isArabicChannel(channel: TvChannel): Boolean {
+        if (!channel.countryCode.isNullOrBlank()) return true
+        val lowerGroup = channel.groupTitle.lowercase()
+        if (lowerGroup.contains("arab") || lowerGroup.contains("mena") || lowerGroup.contains("عرب")) {
+            return true
+        }
+        if (channel.name.any { it in '\u0600'..'\u06FF' }) return true
+        val lowerName = channel.name.lowercase()
+        return arabicChannelKeywords.any { lowerName.contains(it) }
+    }
+
+    private val arabicChannelKeywords = listOf(
+        "arabic", "arabiya", "jazeera", "hadath", "asharq", "sky news arabia",
+        "al hiwar", "alhiwar", "mbc", "rotana", "bein", "bbc arabic",
+        "france 24 arabic", "dw arabic", "rt arabic", "trt arabi", "al araby",
+    )
 
     private fun findExtinfTitleCommaIndex(line: String): Int {
         var inSingleQuote = false
