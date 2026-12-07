@@ -44,4 +44,6 @@
     <string name="all_matches">الكل</string>
     <string name="live_matches_only">مباشر الآن</string>
     <string name="missing_apisport_key">يرجى إضافة مفتاح APISPORT_API_KEY في لوحة الأسرار (Secrets) في AI Studio لتفعيل نتائج المباريات.</string>
+    <string name="tunisia_unavailable_section">قنوات تونسية أخرى (بانتظار مصدر بث عام متاح)</string>
+    <string name="stream_unavailable_badge">غير متاح حالياً</string>
 </resources>

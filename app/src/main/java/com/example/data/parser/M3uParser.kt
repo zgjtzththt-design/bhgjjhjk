@@ -1,5 +1,6 @@
 package com.example.data.parser
 
+import com.example.data.model.ArabCountriesCatalog
 import com.example.data.model.ArabCountry
 import com.example.data.model.ChannelCategory
 import com.example.data.model.TvChannel
@@ -9,13 +10,15 @@ import java.util.Locale
 
 /**
  * Parses IPTV M3U playlists (#EXTM3U / #EXTINF) into structured [TvChannel] items,
- * normalizes categories, infers missing Arabic categories, and orders rows/channels cleanly.
+ * normalizes categories, infers missing Arabic categories & countries, and orders rows/channels cleanly.
  */
 object M3uParser {
 
     private val tvgLogoRegex = Regex("""tvg-logo\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
     private val tvgIdRegex = Regex("""tvg-id\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
     private val groupTitleRegex = Regex("""group-title\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+    private val extinfUserAgentRegex = Regex("""http-user-agent\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+    private val extinfReferrerRegex = Regex("""http-referrer\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
     private val naturalChunkRegex = Regex("""(\d+|\D+)""")
 
     private val arabicCollator: Collator = Collator.getInstance(Locale.forLanguageTag("ar")).apply {
@@ -134,15 +137,19 @@ object M3uParser {
                     val rawGroup = groupTitleRegex.find(line)?.groupValues?.getOrNull(1)?.trim()
                     pendingGroup = normalizeGroupTitle(rawGroup, defaultCategory)
 
-                    val commaIndex = line.lastIndexOf(',')
+                    val commaIndex = findExtinfTitleCommaIndex(line)
                     val extractedName = if (commaIndex != -1 && commaIndex + 1 < line.length) {
                         line.substring(commaIndex + 1).trim()
                     } else {
                         ""
                     }
                     pendingName = extractedName.ifEmpty { "قناة بث مباشر" }
-                    pendingUserAgent = null
-                    pendingReferrer = null
+                    pendingUserAgent = extinfUserAgentRegex.find(line)?.groupValues?.getOrNull(1)
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                    pendingReferrer = extinfReferrerRegex.find(line)?.groupValues?.getOrNull(1)
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
                 }
 
                 line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
@@ -168,7 +175,8 @@ object M3uParser {
                             channelName = cleanName,
                             defaultCategory = defaultCategory,
                         )
-                        val idPrefix = country?.code ?: pendingTvgId ?: cleanName
+                        val resolvedCountry = country ?: ArabCountriesCatalog.findByTvgId(pendingTvgId)
+                        val idPrefix = resolvedCountry?.code ?: pendingTvgId ?: cleanName
                         val id = "${idPrefix}_${channels.size}"
                         channels.add(
                             TvChannel(
@@ -180,9 +188,9 @@ object M3uParser {
                                 tvgId = pendingTvgId,
                                 userAgent = pendingUserAgent,
                                 referrer = pendingReferrer,
-                                countryCode = country?.code,
-                                countryNameAr = country?.nameAr,
-                                countryFlag = country?.flagEmoji,
+                                countryCode = resolvedCountry?.code,
+                                countryNameAr = resolvedCountry?.nameAr,
+                                countryFlag = resolvedCountry?.flagEmoji,
                             )
                         )
                     }
@@ -252,7 +260,7 @@ object M3uParser {
     ): List<TvChannel> {
         return when (sortOrder) {
             ChannelSortOrder.SMART -> channels.sortedWith(
-                compareBy<TvChannel> { flagshipRank(it.name) }
+                compareBy<TvChannel> { com.example.data.model.TunisiaChannelsCatalog.rankFor(it) ?: flagshipRank(it.name) }
                     .thenByDescending { !it.logoUrl.isNullOrBlank() }
                     .thenByDescending { qualityHintScore(it.name) }
                     .thenByDescending { it.streamUrl.startsWith("https://", ignoreCase = true) }
@@ -262,7 +270,7 @@ object M3uParser {
                 compareArabicNatural(a.name, b.name)
             }
             ChannelSortOrder.MOST_CHANNELS -> channels.sortedWith(
-                compareBy<TvChannel> { flagshipRank(it.name) }
+                compareBy<TvChannel> { com.example.data.model.TunisiaChannelsCatalog.rankFor(it) ?: flagshipRank(it.name) }
                     .thenByDescending { !it.logoUrl.isNullOrBlank() }
                     .thenComparator { a, b -> compareArabicNatural(a.name, b.name) }
             )
@@ -279,6 +287,19 @@ object M3uParser {
             normalized == "قنوات عامة"
     }
 
+    private fun findExtinfTitleCommaIndex(line: String): Int {
+        var inSingleQuote = false
+        var inDoubleQuote = false
+        for (i in line.indices) {
+            when (val ch = line[i]) {
+                '"' -> if (!inSingleQuote) inDoubleQuote = !inDoubleQuote
+                '\'' -> if (!inDoubleQuote) inSingleQuote = !inSingleQuote
+                ',' -> if (!inSingleQuote && !inDoubleQuote) return i
+            }
+        }
+        return line.lastIndexOf(',')
+    }
+
     private fun normalizeGroupTitle(raw: String?, defaultCategory: String): String {
         if (raw.isNullOrBlank()) return defaultCategory
         val tokens = raw.split(';', ',')
@@ -290,11 +311,13 @@ object M3uParser {
             }
         if (tokens.isEmpty()) return defaultCategory
 
-        // Prefer a specific category over generic "General" when multiple tags are combined (e.g. "General;News")
+        // Prefer the highest-priority specific category over generic "General"
         val canonicalTokens = tokens.map { token ->
             canonicalCategories[token.lowercase()] ?: token
         }
-        val specific = canonicalTokens.firstOrNull { !it.equals("General", ignoreCase = true) }
+        val specific = canonicalTokens
+            .filter { !it.equals("General", ignoreCase = true) }
+            .minByOrNull { categoryPriority(it) }
         return specific ?: canonicalTokens.first()
     }
 

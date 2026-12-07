@@ -90,7 +90,7 @@ data class AppSettings(
     val streamQuality: StreamQuality = StreamQuality.AUTO,
     val sortOrder: ChannelSortOrder = ChannelSortOrder.SMART,
     val overlayDuration: OverlayDuration = OverlayDuration.NORMAL,
-    val includeMenaExtra: Boolean = true,
+    val includeMenaExtra: Boolean = false,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -113,7 +113,7 @@ class SettingsRepository(private val context: Context) {
             overlayDuration = prefs[Keys.OVERLAY_DURATION]
                 ?.let { runCatching { OverlayDuration.valueOf(it) }.getOrNull() }
                 ?: OverlayDuration.NORMAL,
-            includeMenaExtra = prefs[Keys.INCLUDE_MENA_EXTRA] ?: true,
+            includeMenaExtra = prefs[Keys.INCLUDE_MENA_EXTRA] ?: false,
         )
     }
 

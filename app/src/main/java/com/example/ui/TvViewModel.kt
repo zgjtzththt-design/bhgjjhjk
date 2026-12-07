@@ -8,6 +8,8 @@ import com.example.data.model.ArabCountry
 import com.example.data.model.ChannelCategory
 import com.example.data.model.FootballLeagueGroup
 import com.example.data.model.FootballMatch
+import com.example.data.model.TunisiaChannelSpec
+import com.example.data.model.TunisiaChannelsCatalog
 import com.example.data.model.TvChannel
 import com.example.data.parser.FootballMatchesParser
 import com.example.data.parser.M3uParser
@@ -49,6 +51,7 @@ sealed interface CountryUiState {
         val flatChannels: List<TvChannel>,
         val selectedCategoryTitle: String? = null,
         val searchQuery: String = "",
+        val unavailableCuratedChannels: List<TunisiaChannelSpec> = emptyList(),
     ) : CountryUiState
     data class Error(val country: ArabCountry, val message: String) : CountryUiState
 }
@@ -344,6 +347,11 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun publishCountryState(country: ArabCountry) {
         val filtered = filterCategories(cachedCountryCategories, countrySelectedCategory, countrySearchQuery)
+        val unavailable = if (country.code.equals("tn", ignoreCase = true) && countrySearchQuery.isBlank()) {
+            TunisiaChannelsCatalog.unavailableChannels(rawCountryChannels)
+        } else {
+            emptyList()
+        }
         _countryState.value = CountryUiState.Success(
             country = country,
             allCategories = cachedCountryCategories,
@@ -351,6 +359,7 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
             flatChannels = filtered.flatMap { it.channels },
             selectedCategoryTitle = countrySelectedCategory,
             searchQuery = countrySearchQuery,
+            unavailableCuratedChannels = unavailable,
         )
     }
 

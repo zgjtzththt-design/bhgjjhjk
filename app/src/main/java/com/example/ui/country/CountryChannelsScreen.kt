@@ -47,8 +47,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,8 +69,11 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.data.model.ArabCountry
+import com.example.data.model.TunisiaChannelSpec
 import com.example.data.model.TvChannel
 import com.example.ui.CountryUiState
 import com.example.ui.home.ChannelCategoryRow
@@ -80,6 +86,7 @@ import com.example.ui.theme.DeepNavySurface
 import com.example.ui.theme.ElevatedCardSurface
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.MidnightBg
+import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
@@ -309,9 +316,11 @@ fun CountryChannelsScreen(
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                                 Text(
-                                                    text = stringResource(R.string.press_ok_to_watch),
+                                                    text = channel.descriptionAr ?: stringResource(R.string.press_ok_to_watch),
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     color = countryAccent,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
                                             Button(
@@ -418,6 +427,16 @@ fun CountryChannelsScreen(
                                     onChannelFocused = { focusedChannel = it },
                                     onChannelSelected = onChannelSelected,
                                 )
+                            }
+
+                            if (state.unavailableCuratedChannels.isNotEmpty()) {
+                                item(key = "country_unavailable_catalog") {
+                                    TunisiaUnavailableCatalogSection(
+                                        specs = state.unavailableCuratedChannels,
+                                        accent = countryAccent,
+                                        horizontalPadding = horizontalPadding,
+                                    )
+                                }
                             }
                         }
                     }
@@ -541,6 +560,122 @@ private fun CountryTopHeader(
                 onQueryChanged = onSearchQueryChanged,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TunisiaUnavailableCatalogSection(
+    specs: List<TunisiaChannelSpec>,
+    accent: Color,
+    horizontalPadding: androidx.compose.ui.unit.Dp,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = horizontalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(20.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(TextMuted),
+            )
+            Text(
+                text = stringResource(R.string.tunisia_unavailable_section),
+                style = MaterialTheme.typography.titleMedium,
+                color = TextSecondary,
+            )
+        }
+
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("tunisia_unavailable_row"),
+            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            itemsIndexed(
+                items = specs,
+                key = { _, spec -> "unavailable_${spec.tvgIdPrefix}" },
+            ) { _, spec ->
+                Surface(
+                    colors = SurfaceDefaults.colors(containerColor = DeepNavySurface.copy(alpha = 0.72f)),
+                    shape = RoundedCornerShape(16.dp),
+                    border = Border(BorderStroke(1.dp, CardBorderDefault)),
+                    modifier = Modifier.width(248.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF1A2844))
+                                    .padding(6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(LocalContext.current)
+                                        .data(spec.officialLogoUrl)
+                                        .crossfade(true)
+                                        .build(),
+                                    contentDescription = spec.arabicName,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${spec.rank}. ${spec.arabicName}",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = spec.englishName,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = accent.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = spec.descriptionAr,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+
+                        Text(
+                            text = stringResource(R.string.stream_unavailable_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldAccent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(GoldAccent.copy(alpha = 0.14f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }

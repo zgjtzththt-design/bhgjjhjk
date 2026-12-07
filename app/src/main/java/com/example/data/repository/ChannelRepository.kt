@@ -1,14 +1,13 @@
 package com.example.data.repository
 
-import com.example.data.model.ArabCountriesCatalog
 import com.example.data.model.ArabCountry
+import com.example.data.model.TunisiaChannelsCatalog
 import com.example.data.model.TvChannel
 import com.example.data.parser.M3uParser
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Dispatcher
@@ -22,28 +21,15 @@ class ChannelRepository(
 ) {
 
     /**
-     * Fetches the complete Arabic channels catalog by combining:
-     * 1. All 22 Arab country playlists (preserving country flag & name metadata)
-     * 2. The global Arabic language playlist (languages/ara.m3u)
-     * 3. Optional MENA regional channels (regions/mena.m3u) when enabled
-     *
-     * Merges and enriches duplicate stream URLs so each channel retains the best logo,
-     * most specific category, and Arab country badge.
+     * Fetches the Arabic-speaking channels catalog from:
+     *   https://iptv-org.github.io/iptv/languages/ara.m3u
+     * Optionally merges extra regional MENA streams (regions/mena.m3u) when enabled in settings.
      */
-    suspend fun fetchArabicChannels(includeMenaExtra: Boolean = true): Result<List<TvChannel>> =
+    suspend fun fetchArabicChannels(includeMenaExtra: Boolean = false): Result<List<TvChannel>> =
         withContext(Dispatchers.IO) {
             runCatching {
                 coroutineScope {
-                    val countryDeferreds = ArabCountriesCatalog.countries.map { country ->
-                        async {
-                            runCatching { fetchPlaylistChannels(country.playlistUrl, country) }
-                                .getOrDefault(emptyList())
-                        }
-                    }
-                    val araDeferred = async {
-                        runCatching { fetchPlaylistChannels(arabicPlaylistUrl, country = null) }
-                            .getOrDefault(emptyList())
-                    }
+                    val araDeferred = async { fetchPlaylistChannels(arabicPlaylistUrl, country = null) }
                     val menaDeferred = if (includeMenaExtra) {
                         async {
                             runCatching { fetchPlaylistChannels(menaPlaylistUrl, country = null) }
@@ -53,31 +39,23 @@ class ChannelRepository(
                         null
                     }
 
-                    val countryChannels = countryDeferreds.awaitAll().flatten()
-                    val araChannels = araDeferred.await()
-                    val menaChannels = menaDeferred?.await().orEmpty()
+                    val primary = araDeferred.await()
+                    val extra = menaDeferred?.await().orEmpty()
 
-                    val merged = LinkedHashMap<String, TvChannel>(
-                        countryChannels.size + araChannels.size + menaChannels.size
-                    )
-
-                    fun mergeIntoCatalog(sourceList: List<TvChannel>) {
-                        for (incoming in sourceList) {
-                            val key = normalizeStreamKey(incoming.streamUrl)
-                            val existing = merged[key]
-                            if (existing == null) {
-                                merged[key] = incoming
-                            } else {
-                                merged[key] = mergeChannelMetadata(existing, incoming)
-                            }
+                    val merged = LinkedHashMap<String, TvChannel>(primary.size + extra.size)
+                    for (channel in primary) {
+                        val key = normalizeStreamKey(channel.streamUrl)
+                        merged.putIfAbsent(key, channel)
+                    }
+                    for (channel in extra) {
+                        val key = normalizeStreamKey(channel.streamUrl)
+                        val existing = merged[key]
+                        if (existing == null) {
+                            merged[key] = channel
+                        } else {
+                            merged[key] = mergeChannelMetadata(existing, channel)
                         }
                     }
-
-                    // Country playlists first so channels get their country flag & name,
-                    // followed by global Arabic language list and optional MENA list.
-                    mergeIntoCatalog(countryChannels)
-                    mergeIntoCatalog(araChannels)
-                    mergeIntoCatalog(menaChannels)
 
                     val result = merged.values.toList()
                     if (result.isEmpty()) {
@@ -91,13 +69,30 @@ class ChannelRepository(
     suspend fun fetchCountryChannels(country: ArabCountry): Result<List<TvChannel>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val channels = fetchPlaylistChannels(country.playlistUrl, country = country)
+                val channels = fetchCountryPlaylistRaw(country)
                 if (channels.isEmpty()) {
                     throw IOException("لا توجد قنوات بث مباشر متاحة حالياً لدولة ${country.nameAr}")
                 }
                 channels
             }
         }
+
+    private suspend fun fetchCountryPlaylistRaw(country: ArabCountry): List<TvChannel> = coroutineScope {
+        if (country.code.equals("tn", ignoreCase = true)) {
+            val primaryDeferred = async {
+                runCatching { fetchPlaylistChannels(country.playlistUrl, country = country) }
+                    .getOrDefault(emptyList())
+            }
+            val upstreamDeferred = async {
+                runCatching { fetchPlaylistChannels(TUNISIA_UPSTREAM_STREAMS_URL, country = country) }
+                    .getOrDefault(emptyList())
+            }
+            val combined = primaryDeferred.await() + upstreamDeferred.await()
+            TunisiaChannelsCatalog.enrichLiveChannels(combined, country)
+        } else {
+            fetchPlaylistChannels(country.playlistUrl, country = country)
+        }
+    }
 
     private fun fetchPlaylistChannels(url: String, country: ArabCountry?): List<TvChannel> {
         val request = Request.Builder()
@@ -134,17 +129,20 @@ class ChannelRepository(
             countryCode = existing.countryCode ?: incoming.countryCode,
             countryNameAr = existing.countryNameAr ?: incoming.countryNameAr,
             countryFlag = existing.countryFlag ?: incoming.countryFlag,
+            descriptionAr = existing.descriptionAr ?: incoming.descriptionAr,
         )
     }
 
     companion object {
         const val ARABIC_PLAYLIST_URL = "https://iptv-org.github.io/iptv/languages/ara.m3u"
         const val MENA_PLAYLIST_URL = "https://iptv-org.github.io/iptv/regions/mena.m3u"
+        const val TUNISIA_UPSTREAM_STREAMS_URL =
+            "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/tn.m3u"
 
         private fun defaultOkHttpClient(): OkHttpClient {
             val dispatcher = Dispatcher().apply {
-                maxRequests = 32
-                maxRequestsPerHost = 16
+                maxRequests = 16
+                maxRequestsPerHost = 8
             }
             return OkHttpClient.Builder()
                 .dispatcher(dispatcher)

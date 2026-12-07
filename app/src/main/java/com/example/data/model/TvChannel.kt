@@ -12,6 +12,7 @@ data class TvChannel(
     val countryCode: String? = null,
     val countryNameAr: String? = null,
     val countryFlag: String? = null,
+    val descriptionAr: String? = null,
 )
 
 data class ChannelCategory(

@@ -35,4 +35,18 @@ object ArabCountriesCatalog {
         ArabCountry("dj", "جيبوتي", "\uD83C\uDDE9\uD83C\uDDEF", 0xFF22D3EE),
         ArabCountry("km", "جزر القمر", "\uD83C\uDDF0\uD83C\uDDF2", 0xFF10B981),
     )
+
+    private val byCode: Map<String, ArabCountry> = countries.associateBy { it.code.lowercase() }
+
+    fun findByCode(code: String?): ArabCountry? {
+        if (code.isNullOrBlank()) return null
+        return byCode[code.trim().lowercase()]
+    }
+
+    fun findByTvgId(tvgId: String?): ArabCountry? {
+        if (tvgId.isNullOrBlank()) return null
+        val beforeAt = tvgId.substringBefore('@').trim()
+        val suffix = beforeAt.substringAfterLast('.', "").lowercase()
+        return findByCode(suffix)
+    }
 }
